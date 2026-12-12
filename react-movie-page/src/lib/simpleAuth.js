@@ -3,9 +3,6 @@
 const USERS_STORAGE_KEY = 'netclone_users_db';
 const CURRENT_USER_KEY = 'netclone_current_session';
 
-/**
- * 1. LẤY DANH SÁCH TOÀN BỘ NGƯỜI DÙNG ĐÃ ĐĂNG KÝ
- */
 export const getStoredUsers = () => {
   try {
     const raw = localStorage.getItem(USERS_STORAGE_KEY);
@@ -16,9 +13,6 @@ export const getStoredUsers = () => {
   }
 };
 
-/**
- * 2. LẤY THÔNG TIN NGƯỜI DÙNG ĐANG ĐĂNG NHẬP HIỆN TẠI
- */
 export const getCurrentUser = () => {
   try {
     const raw = localStorage.getItem(CURRENT_USER_KEY);
@@ -29,13 +23,9 @@ export const getCurrentUser = () => {
   }
 };
 
-/**
- * 3. HÀM ĐĂNG KÝ TÀI KHOẢN MỚI (Hỗ trợ cả 2 cách truyền tham số)
- */
 export const registerUser = async (param1, param2, param3) => {
   await new Promise((resolve) => setTimeout(resolve, 200));
 
-  // Tự động phân giải tham số: Object { name, email, password } hoặc 3 biến rời
   let name, email, password;
   if (typeof param1 === 'object' && param1 !== null) {
     name = param1.name;
@@ -80,9 +70,6 @@ export const registerUser = async (param1, param2, param3) => {
   return newUser;
 };
 
-/**
- * 4. HÀM ĐĂNG NHẬP (Hỗ trợ cả 2 cách truyền tham số)
- */
 export const loginUser = async (param1, param2) => {
   await new Promise((resolve) => setTimeout(resolve, 200));
 
@@ -113,16 +100,10 @@ export const loginUser = async (param1, param2) => {
   return user;
 };
 
-/**
- * 5. HÀM ĐĂNG XUẤT
- */
 export const logoutUser = () => {
   localStorage.removeItem(CURRENT_USER_KEY);
 };
 
-/**
- * 6. HÀM CẬP NHẬT GÓI THUÊ BAO
- */
 export const updateUserSubscription = (planId) => {
   const currentUser = getCurrentUser();
   if (!currentUser) return null;
@@ -154,17 +135,11 @@ export const updateUserSubscription = (planId) => {
   return updatedUser;
 };
 
-/**
- * 7. KIỂM TRA NGƯỜI DÙNG CÓ PHẢI VIP KHÔNG
- */
 export const isUserVIP = (user) => {
   if (!user || !user.subscription) return false;
   return user.subscription.plan === 'basic' || user.subscription.plan === 'premium';
 };
 
-/**
- * 8. EXPORT TỔNG HỢP VÀO ĐỐI TƯỢNG simpleAuth
- */
 export const simpleAuth = {
   getStoredUsers,
   getCurrentUser,

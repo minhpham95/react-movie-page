@@ -26,13 +26,13 @@ const App = () => {
   // Video Player State
   const [playingMovie, setPlayingMovie] = useState(null);
 
-  // 1. Tải thông tin người dùng từ LocalStorage khi khởi chạy
+  // 1. Loading user from LocalStorage when starting the app
   useEffect(() => {
     const currentUser = getCurrentUser();
     setUser(currentUser);
   }, []);
 
-  // 2. Hàm gọi API phim từ TMDb theo từ khóa hoặc thể loại
+  // 2. Function call API to fetch movies from TMDb based on search term or genre
   const fetchMovies = async (query = '', genreId = 'all') => {
     setIsLoading(true);
     setError(null);
@@ -40,13 +40,10 @@ const App = () => {
       let url = '';
 
       if (query.trim()) {
-        // Ưu tiên tìm kiếm bằng Search bar nếu có từ khóa
         url = `https://api.themoviedb.org/3/search/movie?query=${encodeURIComponent(query)}`;
       } else if (genreId !== 'all') {
-        // Lọc theo thể loại nếu chọn khác 'all'
         url = `https://api.themoviedb.org/3/discover/movie?sort_by=popularity.desc&with_genres=${genreId}`;
       } else {
-        // Mặc định: Phim thịnh hành phổ biến
         url = 'https://api.themoviedb.org/3/discover/movie?sort_by=popularity.desc';
       }
 
@@ -71,14 +68,12 @@ const App = () => {
     }
   };
 
-  // 3. Tự động fetch lại phim khi người dùng click đổi Thể loại
   useEffect(() => {
     if (!searchTerm.trim()) {
       fetchMovies('', selectedGenre);
     }
   }, [selectedGenre]);
 
-  // 4. Tìm kiếm có debounce khi người dùng gõ phím
   useEffect(() => {
     const delayDebounceFn = setTimeout(() => {
       if (searchTerm.trim()) {
@@ -91,35 +86,28 @@ const App = () => {
     return () => clearTimeout(delayDebounceFn);
   }, [searchTerm]);
 
-  // Xử lý đăng xuất
   const handleLogout = () => {
     logoutUser();
     setUser(null);
   };
 
-  // Xử lý khi bấm nút "Xem Phim"
   const handleWatchMovie = (movie, playType = 'full') => {
-    // Luồng 1: Nếu bấm xem Trailer -> Cho phép phát ngay lập tức
     if (playType === 'trailer') {
       setPlayingMovie({ ...movie, playType: 'trailer' });
       return;
     }
 
-    // Luồng 2: Xem Phim Full HD (VIP)
-    // Nếu chưa đăng nhập -> Mở modal Đăng Nhập
     if (!user) {
       setAuthInitialMode('login');
       setShowAuthModal(true);
       return;
     }
 
-    // Nếu đã đăng nhập nhưng chưa mua gói (gói là 'free') -> Mở modal Mua gói
     if (!user.subscription || user.subscription.plan === 'free') {
       setShowSubModal(true);
       return;
     }
 
-    // Đã là VIP -> Phát phim ngay
     setPlayingMovie({ ...movie, playType: 'full' });
   };
 
@@ -190,12 +178,12 @@ const App = () => {
         </div>
       </section>
 
-      {/* CATEGORY FILTER - Thay thế nút 'Tất Cả' đơn độc trước đây */}
+      {/* CATEGORY FILTER */}
       <CategoryFilter
         selectedGenre={selectedGenre}
         onSelectGenre={(genreId) => {
           setSelectedGenre(genreId);
-          setSearchTerm(''); // Xóa ô tìm kiếm khi click chọn thể loại
+          setSearchTerm('');
         }}
       />
 
@@ -286,7 +274,6 @@ const App = () => {
         onClose={() => setPlayingMovie(null)}
         onUpgradeRequired={() => {
           setPlayingMovie(null);
-          // Nếu chưa đăng nhập -> mở modal đăng nhập, nếu đã đăng nhập -> mở modal gói VIP
           if (!user) {
             setAuthInitialMode('login');
             setShowAuthModal(true);
