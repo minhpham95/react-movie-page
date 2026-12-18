@@ -1,4 +1,3 @@
-# react-movie-page
 # React Demo - Netflix clone
 
 This demo is Netflix clone. Some features available in this demo are
