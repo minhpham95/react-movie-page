@@ -1,179 +1,291 @@
-import { useState, useEffect } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
-import './App.css'
+import React, { useState, useEffect } from 'react';
+import Search from './components/Search';
+import MovieCard from './components/MovieCard';
+import CategoryFilter from './components/CategoryFilter';
+import AuthModal from './components/AuthModal';
+import SubscriptionModal from './components/SubscriptionModal';
+import PaymentModal from './components/PaymentModal';
+import VideoPlayerModal from './components/VideoPlayerModal';
+import { getCurrentUser, logoutUser } from './lib/simpleAuth';
 
-import Search from './components/Search'
-import Spinner from './components/Spinner'
-import MovieCard from './components/MovieCard'
-
-import {useDebounce} from 'react-use'
-import { updateSearchCount, getTrendingMovies } from './appwrite';
-
-const API_BASE_URL = 'https://api.themoviedb.org/3';
-const API_KEY = import.meta.env.VITE_TMDB_API_KEY;
-
-const API_OPTIONS = {
-  method: 'GET',
-  headers: {
-    accept: 'application/json',
-    Authorization: `Bearer ${API_KEY}`
-  }
-};
-
-function App() {
-  // const [count, setCount] = useState(0)
+const App = () => {
   const [searchTerm, setSearchTerm] = useState('');
-
-  const [errorMessage, setErrorMessage] = useState('');
-  const [movieList, setMovieList] = useState([]);
+  const [selectedGenre, setSelectedGenre] = useState('all');
+  const [movies, setMovies] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
+  const [error, setError] = useState(null);
 
-  const [trendingMovies, setTrendingMovies] = useState([]);
+  // Auth & VIP States
+  const [user, setUser] = useState(null);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authInitialMode, setAuthInitialMode] = useState('login');
+  const [showSubModal, setShowSubModal] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState(null);
 
-  useDebounce(
-    () => {
-      setDebouncedSearchTerm(searchTerm);
-    },
-    500,
-    [searchTerm]
-  );
+  // Video Player State
+  const [playingMovie, setPlayingMovie] = useState(null);
 
+  // 1. Loading user from LocalStorage when starting the app
   useEffect(() => {
-    // if (debouncedSearchTerm) {
-    //   fetchMovies(debouncedSearchTerm);
-    // } else {
-    //   fetchMovies();
-    // }
-    fetchMovies(debouncedSearchTerm);
-  }, [debouncedSearchTerm]);
-
-  useEffect(() => {
-    loadTrendingMovies();
+    const currentUser = getCurrentUser();
+    setUser(currentUser);
   }, []);
 
-  const fetchMovies = async (query = '') => {
+  // 2. Function call API to fetch movies from TMDb based on search term or genre
+  const fetchMovies = async (query = '', genreId = 'all') => {
     setIsLoading(true);
-    setErrorMessage('');
+    setError(null);
     try {
-      const endpoint = query ? `${API_BASE_URL}/search/movie?query=${encodeURIComponent(query)}` : `${API_BASE_URL}/discover/movie?sort_by=popularity.desc`;
-      const response = await fetch(endpoint, API_OPTIONS);
-      if(!response.ok) {
+      let url = '';
+
+      if (query.trim()) {
+        url = `https://api.themoviedb.org/3/search/movie?query=${encodeURIComponent(query)}`;
+      } else if (genreId !== 'all') {
+        url = `https://api.themoviedb.org/3/discover/movie?sort_by=popularity.desc&with_genres=${genreId}`;
+      } else {
+        url = 'https://api.themoviedb.org/3/discover/movie?sort_by=popularity.desc';
+      }
+
+      const response = await fetch(url, {
+        headers: {
+          accept: 'application/json',
+          Authorization: `Bearer ${import.meta.env.VITE_TMDB_API_KEY}`
+        }
+      });
+
+      if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
+
       const data = await response.json();
-
-      if(data.Response === 'False') {
-        setErrorMessage(data.Error || 'No movies found.');
-        setMovieList([]);
-        return;
-      } else {
-        // setErrorMessage('');
-        setMovieList(data.results || []);
-        // updateSearchCount();
-
-        if(query && data.results.length > 0) {
-          const movie = data.results[0];
-          await updateSearchCount(query, movie);
-        }
-      }
-      console.log(data);
-    } catch (error) {
-      console.error('Error fetching movies:', error);
-      setErrorMessage('Failed to fetch movies. Please try again.');
+      setMovies(data.results || []);
+    } catch (err) {
+      console.error('Error fetching movie list:', err);
+      setError(err.message);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const loadTrendingMovies = async () => {
-    try {
-      const trending = await getTrendingMovies();
-      setTrendingMovies(trending);
-    } catch (error) {
-      console.error('Error fetching trending movies:', error);
-      // setErrorMessage('Failed to fetch trending movies. Please try again.');
+  useEffect(() => {
+    if (!searchTerm.trim()) {
+      fetchMovies('', selectedGenre);
     }
+  }, [selectedGenre]);
+
+  useEffect(() => {
+    const delayDebounceFn = setTimeout(() => {
+      if (searchTerm.trim()) {
+        fetchMovies(searchTerm, 'all');
+      } else {
+        fetchMovies('', selectedGenre);
+      }
+    }, 500);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [searchTerm]);
+
+  const handleLogout = () => {
+    logoutUser();
+    setUser(null);
   };
 
-  // useEffect(() => {
-  //   fetchMovies(searchTerm);
-  // }, [searchTerm]);
+  const handleWatchMovie = (movie, playType = 'full') => {
+    if (playType === 'trailer') {
+      setPlayingMovie({ ...movie, playType: 'trailer' });
+      return;
+    }
+
+    if (!user) {
+      setAuthInitialMode('login');
+      setShowAuthModal(true);
+      return;
+    }
+
+    if (!user.subscription || user.subscription.plan === 'free') {
+      setShowSubModal(true);
+      return;
+    }
+
+    setPlayingMovie({ ...movie, playType: 'full' });
+  };
 
   return (
-    <main>
-      <div className='pattern' />
-      <div className='wrapper'>
-        <header>
-          <img src="./hero.png" alt="Hero Banner" />
-          <h1>
-              Find <span className='text-gradient'>Movies</span>  You'll enjoy without the Hassle
-          </h1>
-          <Search searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
-        </header>
+    <main className="relative min-h-screen w-full bg-[#030014] overflow-x-hidden text-white">
+      {/* Background Glow */}
+      <div className="pattern absolute inset-0 -z-10 pointer-events-none" />
 
-        {/* {trendingMovies.length > 0 && (
-          <section className='trending'>
-            <h2>Trending Movies</h2>
-            <ul>
-              {trendingMovies.map((movie, index) => (
-                <li key={movie.$id} className='movie-card'>
-                  <p>{index + 1}</p>
-                  <img
-                    src={movie.poster_url}
-                    alt={`Movie ID: ${movie.movie_id}`}
-                  />
-                  <h3 className='text-white'>Movie ID: {movie.movie_id}</h3>
-                  <p className='text-white'>Search Term: {movie.searchTerm}</p>
-                  <p className='text-white'>Count: {movie.count}</p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )} */}
+      {/* HEADER NAVIGATION */}
+      <header className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex items-center justify-between">
+        <div className="flex items-center gap-2 cursor-pointer" onClick={() => { setSelectedGenre('all'); setSearchTerm(''); }}>
+          <h1 className="text-2xl font-black tracking-wider text-red-600">NETCLONE</h1>
+        </div>
 
-        <section className='all-movies'>
-          <h2>All Movies</h2>
-          {isLoading ? (
-            // <p className='text-white'>Loading movies...</p>
-            <Spinner />
-          ) : errorMessage ? (
-            <p className='text-red-500'>{errorMessage}</p>
+        <div className="flex items-center gap-3">
+          {user ? (
+            <div className="flex items-center gap-3 bg-gray-900/80 px-4 py-2 rounded-full border border-gray-800">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium text-gray-200">{user.name}</span>
+                <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
+                  user.subscription?.plan === 'premium'
+                    ? 'bg-purple-600 text-white'
+                    : user.subscription?.plan === 'basic'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-gray-700 text-gray-400'
+                }`}>
+                  {user.subscription?.plan || 'Free'}
+                </span>
+              </div>
+              <button
+                onClick={handleLogout}
+                className="text-xs text-gray-400 hover:text-red-400 font-semibold ml-2 cursor-pointer transition-colors"
+              >
+                Logout
+              </button>
+            </div>
           ) : (
-            // <div className='movie-list'>
-            //   {movieList.map((movie) => (
-            //     <div key={movie.id} className='movie-card'>
-            //       <img
-            //         src={`https://image.tmdb.org/t/p/w500${movie.poster_path}`}
-            //         alt={movie.title}
-            //       />
-            //       <h3>{movie.title}</h3>
-            //       <p>Release Date: {movie.release_date}</p>
-            //       <p>Rating: {movie.vote_average}</p>
-            //     </div>
-            //   ))}
-            // </div>
-            <ul>
-            {movieList.map((movie) => (
-              // <li key={movie.id} className='movie-card'>
-              //   <img
-              //     src={`https://image.tmdb.org/t/p/w500${movie.poster_path}`}
-              //     alt={movie.title}
-              //   />
-              //   <h3 className='text-white'>{movie.title}</h3>
-              //   <p className='text-white'>Release Date: {movie.release_date}</p>
-              //   <p className='text-white'>Rating: {movie.vote_average}</p>
-              // </li>
-              <MovieCard key={movie.id} movie={movie} />
-            ))}
-            </ul>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => { setAuthInitialMode('login'); setShowAuthModal(true); }}
+                className="px-4 py-2 text-xs md:text-sm font-semibold rounded-full bg-gray-800 text-gray-200 hover:bg-gray-700 border border-gray-700 cursor-pointer transition-colors"
+              >
+                Login
+              </button>
+              <button
+                onClick={() => { setAuthInitialMode('register'); setShowAuthModal(true); }}
+                className="px-4 py-2 text-xs md:text-sm font-semibold rounded-full bg-red-600 text-white hover:bg-red-700 cursor-pointer shadow-md shadow-red-600/30 transition-colors"
+              >
+                Register
+              </button>
+            </div>
           )}
-        </section>
-      </div>
-    </main>
-  )
-}
+        </div>
+      </header>
 
-export default App
+      {/* HERO SECTION */}
+      <section className="text-center mt-6 px-4">
+        <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight">
+          Discover Thousands of <span className="text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-purple-500">Top Movies</span>
+        </h2>
+        <p className="mt-3 text-sm sm:text-base text-gray-400 max-w-2xl mx-auto">
+          Watch trailers and full movies in high quality. Enjoy a seamless movie experience with our demo platform.
+        </p>
+
+        {/* SEARCH BAR */}
+        <div className="mt-6 max-w-xl mx-auto">
+          <Search searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
+        </div>
+      </section>
+
+      {/* CATEGORY FILTER */}
+      <CategoryFilter
+        selectedGenre={selectedGenre}
+        onSelectGenre={(genreId) => {
+          setSelectedGenre(genreId);
+          setSearchTerm('');
+        }}
+      />
+
+      {/* MOVIE LIST SECTION */}
+      <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <h3 className="text-lg font-bold text-gray-200 mb-4">
+          {searchTerm.trim() ? `Search Results for "${searchTerm}"` : 'Featured Movies'}
+        </h3>
+
+        {isLoading ? (
+          <div className="flex justify-center items-center py-20">
+            <div className="w-8 h-8 border-4 border-red-600 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : error ? (
+          <div className="text-center text-red-400 py-10 font-semibold">{error}</div>
+        ) : movies.length > 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 md:gap-6">
+            {movies.map((movie) => (
+              <MovieCard
+                key={movie.id}
+                movie={movie}
+                onWatchMovie={handleWatchMovie}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="text-center text-gray-400 py-16">No movies found matching your criteria.</div>
+        )}
+      </section>
+
+      {/* CÁC MODAL HỖ TRỢ */}
+      {showAuthModal && (
+        <AuthModal
+          initialMode={authInitialMode}
+          isOpen={showAuthModal}
+          onClose={() => setShowAuthModal(false)}
+          onSuccess={(loggedUser) => {
+            setUser(loggedUser);
+            setShowAuthModal(false);
+          }}
+        />
+      )}
+
+      {showSubModal && (
+        <SubscriptionModal
+          isOpen={showSubModal}
+          onClose={() => setShowSubModal(false)}
+          onSelectPlan={(plan) => {
+            setSelectedPlan(plan);
+            setShowSubModal(false);
+            setShowPaymentModal(true);
+          }}
+        />
+      )}
+
+      {showPaymentModal && (
+        <PaymentModal
+          isOpen={showPaymentModal}
+          selectedPlan={selectedPlan}
+          onClose={() => setShowPaymentModal(false)}
+          onPaymentSuccess={(updatedUser) => {
+            setUser(updatedUser);
+            setShowPaymentModal(false);
+            if (playingMovie) {
+              setPlayingMovie({ ...playingMovie, playType: 'full' });
+            }
+          }}
+        />
+      )}
+
+      {/* {playingMovie && (
+        <VideoPlayerModal
+          movie={playingMovie}
+          user={user}
+          onClose={() => setPlayingMovie(null)}
+          onUpgradeRequired={() => {
+            setPlayingMovie(null);
+            setShowSubModal(true);
+          }}
+        />
+      )} */}
+
+      {playingMovie && (
+      <VideoPlayerModal
+        isOpen={true}
+        movie={playingMovie}
+        user={user}
+        onClose={() => setPlayingMovie(null)}
+        onUpgradeRequired={() => {
+          setPlayingMovie(null);
+          if (!user) {
+            setAuthInitialMode('login');
+            setShowAuthModal(true);
+          } else {
+            setShowSubModal(true);
+          }
+        }}
+      />
+    )}
+
+    </main>
+  );
+};
+
+export default App;
